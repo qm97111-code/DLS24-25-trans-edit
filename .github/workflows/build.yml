@@ -28,12 +28,12 @@ jobs:
         with:
           flutter-version: '3.24.5'
           channel: 'stable'
-          
+
       - name: Install Flet
         run: |
           pip install --upgrade pip
-          pip install "flet[all]==0.25.2" flet-permission-handler cryptography pillow
-
+          pip install "flet[all]==0.25.2" cryptography pillow
+          
       - name: Build APK
         run: |
           flet build apk --permissions photo_library --skip-flutter-doctor
