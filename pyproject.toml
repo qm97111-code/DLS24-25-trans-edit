@@ -5,7 +5,7 @@ description = "DLS Pak Editor"
 requires-python = ">=3.10"
 dependencies = [
     "flet==0.25.2",
-    "flet-permission-handler==0.1.0",
+    "flet-permission-handler",
     "cryptography",
     "pillow",
 ]
@@ -13,10 +13,3 @@ dependencies = [
 [tool.flet]
 org = "com.custom.dlseditor"
 product = "DLS Pak Editor"
-
-[tool.flet.android]
-permissions = [
-    "android.permission.READ_EXTERNAL_STORAGE",
-    "android.permission.WRITE_EXTERNAL_STORAGE",
-    "android.permission.MANAGE_EXTERNAL_STORAGE",
-]
