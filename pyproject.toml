@@ -4,8 +4,8 @@ version = "1.0.0"
 description = "DLS Pak Editor"
 requires-python = ">=3.10"
 dependencies = [
-    "flet",
-    "flet-permission-handler",
+    "flet==0.25.2",
+    "flet-permission-handler==0.1.0",
     "cryptography",
     "pillow",
 ]
