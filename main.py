@@ -972,9 +972,7 @@ def main(page: ft.Page):
 
     # ---------- quyền bộ nhớ ----------
     ph = None
-    if hasattr(ft, "PermissionHandler") and page.platform == ft.PagePlatform.ANDROID:
-        ph = ft.PermissionHandler()     # Flet 0.25.x: điều khiển có sẵn trong gói flet
-        page.overlay.append(ph)
+    
 
     def request_storage(e=None):
         if ph is None:
