@@ -279,6 +279,10 @@ CURRENT_SOURCES = set()   # tệp nguồn đang nạp (được bảo vệ khỏ
 EXTRA_ROOTS = set()       # thư mục file_picker phát hiện được từ đường dẫn tệp đã chọn
 
 
+def _norm_path(p):
+    return str(Path(p).resolve())
+
+
 def register_picked(path):
     """Ghi nhớ thư mục 'file_picker' chứa bản sao tệp vừa chọn (nếu có)."""
     p = Path(path).resolve()
@@ -286,6 +290,7 @@ def register_picked(path):
         if parent.name == PICKER_DIRNAME:
             EXTRA_ROOTS.add(str(parent))
             break
+
 
 
 def _base_dirs():
@@ -331,19 +336,21 @@ def cache_size():
 
 def _clean_path(path, protect):
     freed = 0
+    norm_p = _norm_path(path)
+    if norm_p in protect:
+        return 0
     if os.path.isfile(path) or os.path.islink(path):
-        if os.path.abspath(path) not in protect:
-            try:
-                size = os.path.getsize(path)
-                os.remove(path)
-                freed += size
-            except OSError:
-                pass
+        try:
+            size = os.path.getsize(path)
+            os.remove(path)
+            freed += size
+        except OSError:
+            pass
         return freed
     for root, dirs, files in os.walk(path, topdown=False):
         for f in files:
             fp = os.path.join(root, f)
-            if os.path.abspath(fp) in protect:
+            if _norm_path(fp) in protect:
                 continue
             try:
                 size = os.path.getsize(fp)
@@ -352,8 +359,11 @@ def _clean_path(path, protect):
             except OSError:
                 pass
         for dn in dirs:
+            dp = os.path.join(root, dn)
+            if _norm_path(dp) in protect:
+                continue
             try:
-                os.rmdir(os.path.join(root, dn))      # chỉ xóa được khi đã rỗng
+                os.rmdir(dp)
             except OSError:
                 pass
     try:
@@ -364,11 +374,18 @@ def _clean_path(path, protect):
 
 
 def cleanup_cache(protect=()):
-    """Xóa tệp tạm; trả về số byte đã giải phóng. `protect` = các tệp nguồn cần giữ lại."""
-    prot = {os.path.abspath(p) for p in protect if p}
+    """Xóa tệp tạm; trả về số byte đã giải phóng. `protect` = tệp/thư mục nguồn cần giữ."""
+    prot = set()
+    for p in protect:
+        if not p:
+            continue
+        rp = Path(p).resolve()
+        prot.add(str(rp))
+        prot.add(str(rp.parent))
     freed = sum(_clean_path(t, prot) for t in cache_targets())
     gc.collect()
     return freed
+
 
 
 atexit.register(lambda: cleanup_cache(CURRENT_SOURCES))
@@ -939,6 +956,8 @@ def _finish_load(d, market, mk_enc, boot, bs_enc, pak_bytes, log):
 
 
 def load_archive(path, log):
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"Không tìm thấy tệp lưu trữ: {path}")
     if not zipfile.is_zipfile(path):
         raise ValueError("Đây không phải tệp zip/apk hợp lệ")
     d = Data()
@@ -961,6 +980,9 @@ def load_archive(path, log):
 
 def load_loose(paths, log):
     """Nạp 2-3 tệp rời; phân loại theo NỘI DUNG (có DBp -> bootstrap, có players -> market)."""
+    for p in paths:
+        if not os.path.isfile(p):
+            raise FileNotFoundError(f"Tệp không tồn tại hoặc đã bị dọn khỏi bộ nhớ tạm: {p}")
     d = Data()
     d.mode, d.paths, d.path = "loose", {}, ""
     market = boot = pak_bytes = None
@@ -1387,7 +1409,8 @@ def main(page: ft.Page):
             freed = cleanup_cache(protect=sources)      # Mốc 2: dọn dự án cũ, giữ tệp vừa chọn
             if freed:
                 log(f"Đã dọn {freed / 1048576:.1f} MB cache của dự án trước")
-            CURRENT_SOURCES.update(os.path.abspath(s) for s in sources)
+            CURRENT_SOURCES.update(_norm_path(s) for s in sources)
+
             app.data = fn(arg, log)
             after_load(app.data)
             toast("Đã nạp dữ liệu thành công")
