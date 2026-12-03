@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-DLS Pak Editor v3 - Flet 0.25.2 (Android)
-Đọc / chỉnh sửa / đóng gói lại dữ liệu DLS24/25 (bản mod Droicer).
+DLS Pak Editor v4 - Flet 0.25.2 (Android)
+Đọc / chỉnh sửa / đóng gói lại dữ liệu DLS20/24 (bản mod Droicer).
 
   * Nạp APK/ZIP hoặc tệp rời market.dat / bootstrap.dat / playerphotos.pak.
   * Tab 1: tìm kiếm real-time, lọc, sắp xếp 3 trạng thái, phân trang, xem chi tiết,
@@ -40,7 +40,7 @@ from PIL import Image, ImageOps
 # ============================================================================
 KEY = bytes.fromhex("744eff868a3e94a07b3df16916c82d7e763b6211e61eea88cfba27c0c17e7765")
 
-PREFIXES = ("dls24", "dls25")
+PREFIXES = ("dls20", "dls21", "dls22", "dls23", "dls24")
 DROICER_DIR = "assets/droicer/"
 PAK_PATH = "assets/data/playerphotos.pak"
 
@@ -967,14 +967,43 @@ def load_archive(path, log):
         d.prefix = next((p for p in PREFIXES
                          if f"{DROICER_DIR}{p}-local-market.dat" in names
                          and f"{DROICER_DIR}{p}-local-bootstrap.dat" in names), None)
-        if not d.prefix:
-            raise ValueError("Không thấy dls24/dls25-local-market.dat + bootstrap.dat trong assets/droicer/")
-        d.market_path = f"{DROICER_DIR}{d.prefix}-local-market.dat"
-        d.boot_path = f"{DROICER_DIR}{d.prefix}-local-bootstrap.dat"
-        market, mk_enc = dec_auto(zf.read(d.market_path), enc_names(d.prefix, "market"))
-        boot, bs_enc = dec_auto(zf.read(d.boot_path), enc_names(d.prefix, "bootstrap"))
+        if d.prefix:
+            d.market_path = f"{DROICER_DIR}{d.prefix}-local-market.dat"
+            d.boot_path = f"{DROICER_DIR}{d.prefix}-local-bootstrap.dat"
+            market, mk_enc = dec_auto(zf.read(d.market_path), enc_names(d.prefix, "market"))
+            boot, bs_enc = dec_auto(zf.read(d.boot_path), enc_names(d.prefix, "bootstrap"))
+            log(f"APK: tiền tố {d.prefix}")
+        else:
+            dat_candidates = [
+                n for n in sorted(names)
+                if not n.endswith("/") and n.lower().endswith(".dat")
+                and ("droicer" in n.lower() or "bootstrap" in n.lower() or "market" in n.lower())
+            ]
+            market = boot = None
+            mk_enc = bs_enc = ""
+            for n in dat_candidates:
+                raw = zf.read(n)
+                if raw[:4] != b"DRJ1":
+                    continue
+                stem = Path(n).stem
+                cands = [stem] + [f"{pf}-{k}" for pf in PREFIXES
+                                  for k in ("local-market", "local-bootstrap", "market", "bootstrap")]
+                cands += ["local-market", "local-bootstrap", "market", "bootstrap"]
+                try:
+                    obj, aad = dec_auto(raw, list(dict.fromkeys(cands)))
+                except Exception:
+                    continue
+                if boot is None and find_key_holders(obj, "DBp"):
+                    boot, d.boot_path, bs_enc = obj, n, aad
+                elif market is None and find_key_holders(obj, "players"):
+                    market, d.market_path, mk_enc = obj, n, aad
+                if market is not None and boot is not None:
+                    break
+            if market is None or boot is None:
+                raise ValueError("Không tìm thấy cặp tệp market/bootstrap hợp lệ trong APK/ZIP")
+            d.prefix = " ".join(PREFIXES)
+            log(f"APK (quét tổng quát): {Path(d.market_path).name} + {Path(d.boot_path).name}")
         pak_bytes = bytearray(zf.read(PAK_PATH)) if PAK_PATH in names else None
-    log(f"APK: tiền tố {d.prefix}")
     return _finish_load(d, market, mk_enc, boot, bs_enc, pak_bytes, log)
 
 
